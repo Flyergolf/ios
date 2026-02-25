@@ -27,27 +27,33 @@ class AddressViewModel: ObservableObject {
         self.addressType = type
     }
 
-    // MARK: - Load
+    // MARK: - Load from /auth/me
 
-    func loadAddress(userId: String) async {
+    func loadAddress() async {
         isLoading = true
         error = nil
 
         do {
-            let profile = try await UserService.shared.getUserProfile(userId: userId)
-            if let address = profile.address(for: addressType) {
-                line1 = address.line1
-                line2 = address.line2
-                city = address.city
-                state = address.state
-                postalCode = address.postalCode
-                country = address.country
-            }
+            let user = try await AuthService.shared.getMe()
+            populateFields(from: user)
         } catch {
-            // No existing address is fine — just show empty form
+            self.error = "Load error: \(error)"
         }
 
         isLoading = false
+    }
+
+    private func populateFields(from user: User) {
+        guard let fields = user.customFields,
+              let fieldValue = fields[addressType.rawValue],
+              let dict = fieldValue.dictValue else { return }
+
+        line1 = dict["line1"] as? String ?? ""
+        line2 = dict["line2"] as? String ?? ""
+        city = dict["city"] as? String ?? ""
+        state = dict["state"] as? String ?? ""
+        postalCode = dict["postalCode"] as? String ?? ""
+        country = dict["country"] as? String ?? ""
     }
 
     // MARK: - Save

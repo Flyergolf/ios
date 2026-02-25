@@ -41,9 +41,7 @@ struct AddressFormView: View {
             }
         }
         .task {
-            if let userId = authVM.user?.id {
-                await viewModel.loadAddress(userId: userId)
-            }
+            await viewModel.loadAddress()
         }
         .overlay {
             if viewModel.isSaving {

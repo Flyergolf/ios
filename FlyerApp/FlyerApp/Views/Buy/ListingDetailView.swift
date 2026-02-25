@@ -3,8 +3,17 @@ import SwiftUI
 struct ListingDetailView: View {
     let listing: Listing
 
+    @EnvironmentObject var authVM: AuthViewModel
     @EnvironmentObject var themeManager: ThemeManager
     @Environment(\.colorScheme) var colorScheme
+    @State private var showCheckout = false
+
+    private var canBuy: Bool {
+        guard authVM.isAuthenticated else { return false }
+        guard listing.sellerId != authVM.user?.id else { return false }
+        guard listing.status != "sold" else { return false }
+        return true
+    }
 
     var body: some View {
         let theme = themeManager.theme(for: colorScheme)
@@ -63,6 +72,39 @@ struct ListingDetailView: View {
                     Text(listing.title)
                         .font(.system(size: theme.typography.lg, weight: .semibold))
                         .foregroundColor(theme.colors.text)
+
+                    // Buy Now button
+                    if canBuy {
+                        Button {
+                            showCheckout = true
+                        } label: {
+                            HStack {
+                                Image(systemName: "bag.fill")
+                                Text("Buy Now")
+                            }
+                            .font(.system(size: theme.typography.md, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(theme.colors.primary)
+                            .cornerRadius(theme.borderRadius.md)
+                        }
+                    } else if !authVM.isAuthenticated {
+                        Button {
+                            // TODO: Could present login sheet
+                        } label: {
+                            HStack {
+                                Image(systemName: "person.crop.circle")
+                                Text("Sign in to buy")
+                            }
+                            .font(.system(size: theme.typography.md, weight: .medium))
+                            .foregroundColor(theme.colors.primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(theme.colors.primary.opacity(0.1))
+                            .cornerRadius(theme.borderRadius.md)
+                        }
+                    }
 
                     // Tags
                     if let tags = listing.tags, !tags.isEmpty {
@@ -133,6 +175,9 @@ struct ListingDetailView: View {
         .background(theme.colors.background.ignoresSafeArea())
         .navigationTitle("Details")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCheckout) {
+            CheckoutView(listing: listing)
+        }
     }
 
     private func imagePlaceholder(theme: AppTheme) -> some View {

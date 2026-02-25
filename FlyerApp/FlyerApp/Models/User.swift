@@ -6,6 +6,7 @@ struct User: Codable, Identifiable {
     var firstName: String?
     var lastName: String?
     var marketplaceId: String?
+    var customFields: [String: AnyCodable]?
 
     var displayName: String {
         let parts = [firstName, lastName].compactMap { $0 }.filter { !$0.isEmpty }
@@ -13,7 +14,7 @@ struct User: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, email, firstName, lastName, marketplaceId
+        case id, email, firstName, lastName, marketplaceId, customFields
         case _id
     }
 
@@ -28,14 +29,16 @@ struct User: Codable, Identifiable {
         self.firstName = try container.decodeIfPresent(String.self, forKey: .firstName)
         self.lastName = try container.decodeIfPresent(String.self, forKey: .lastName)
         self.marketplaceId = try container.decodeIfPresent(String.self, forKey: .marketplaceId)
+        self.customFields = try container.decodeIfPresent([String: AnyCodable].self, forKey: .customFields)
     }
 
-    init(id: String, email: String, firstName: String? = nil, lastName: String? = nil, marketplaceId: String? = nil) {
+    init(id: String, email: String, firstName: String? = nil, lastName: String? = nil, marketplaceId: String? = nil, customFields: [String: AnyCodable]? = nil) {
         self.id = id
         self.email = email
         self.firstName = firstName
         self.lastName = lastName
         self.marketplaceId = marketplaceId
+        self.customFields = customFields
     }
 
     func encode(to encoder: Encoder) throws {
@@ -45,5 +48,6 @@ struct User: Codable, Identifiable {
         try container.encodeIfPresent(firstName, forKey: .firstName)
         try container.encodeIfPresent(lastName, forKey: .lastName)
         try container.encodeIfPresent(marketplaceId, forKey: .marketplaceId)
+        try container.encodeIfPresent(customFields, forKey: .customFields)
     }
 }

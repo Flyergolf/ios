@@ -1,10 +1,12 @@
 import SwiftUI
+import StripePaymentSheet
 
 @main
 struct FlyerAppApp: App {
     @StateObject private var authVM = AuthViewModel()
     @StateObject private var marketplaceVM = MarketplaceViewModel()
     @StateObject private var themeManager = ThemeManager()
+    @StateObject private var navigationCoordinator = NavigationCoordinator()
 
     var body: some Scene {
         WindowGroup {
@@ -12,9 +14,13 @@ struct FlyerAppApp: App {
                 .environmentObject(authVM)
                 .environmentObject(marketplaceVM)
                 .environmentObject(themeManager)
+                .environmentObject(navigationCoordinator)
                 .preferredColorScheme(themeManager.preferredColorScheme)
                 .task {
                     await marketplaceVM.loadOptions()
+                    if let stripeKey = marketplaceVM.stripePublishableKey {
+                        StripeAPI.defaultPublishableKey = stripeKey
+                    }
                     themeManager.applyMarketplaceTheme(
                         primaryHex: marketplaceVM.themePrimaryColor,
                         secondaryHex: marketplaceVM.themeSecondaryColor

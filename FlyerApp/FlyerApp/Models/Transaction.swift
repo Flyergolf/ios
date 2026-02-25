@@ -80,11 +80,18 @@ struct TransactionsResponse: Codable {
 enum TransactionState: String, CaseIterable {
     case initial = "INITIAL"
     case inquiry = "INQUIRY"
+    case customerMadeOffer = "CUSTOMER_MADE_OFFER"
+    case providerMadeOffer = "PROVIDER_MADE_OFFER"
     case pendingPayment = "PENDING_PAYMENT"
     case pendingConfirmation = "PENDING_CONFIRMATION"
+    case paymentExpired = "PAYMENT_EXPIRED"
     case purchased = "PURCHASED"
+    case shippingAdded = "SHIPPING_ADDED"
     case delivered = "DELIVERED"
+    case received = "RECEIVED"
     case completed = "COMPLETED"
+    case reviewedByCustomer = "REVIEWED_BY_CUSTOMER"
+    case reviewedByProvider = "REVIEWED_BY_PROVIDER"
     case reviewed = "REVIEWED"
     case canceled = "CANCELED"
     case declined = "DECLINED"
@@ -94,11 +101,18 @@ enum TransactionState: String, CaseIterable {
         switch self {
         case .initial: return "Initial"
         case .inquiry: return "Inquiry"
+        case .customerMadeOffer: return "Offer Sent"
+        case .providerMadeOffer: return "Offer Received"
         case .pendingPayment: return "Pending Payment"
         case .pendingConfirmation: return "Pending Confirmation"
+        case .paymentExpired: return "Payment Expired"
         case .purchased: return "Purchased"
+        case .shippingAdded: return "Shipping Added"
         case .delivered: return "Delivered"
+        case .received: return "Received"
         case .completed: return "Completed"
+        case .reviewedByCustomer: return "Reviewed"
+        case .reviewedByProvider: return "Reviewed"
         case .reviewed: return "Reviewed"
         case .canceled: return "Canceled"
         case .declined: return "Declined"
@@ -108,7 +122,8 @@ enum TransactionState: String, CaseIterable {
 
     var isActive: Bool {
         switch self {
-        case .initial, .inquiry, .pendingPayment, .pendingConfirmation, .purchased, .delivered:
+        case .initial, .inquiry, .customerMadeOffer, .providerMadeOffer,
+             .pendingPayment, .pendingConfirmation, .purchased, .shippingAdded, .delivered:
             return true
         default:
             return false
@@ -117,7 +132,7 @@ enum TransactionState: String, CaseIterable {
 
     var isFinal: Bool {
         switch self {
-        case .completed, .reviewed, .canceled, .declined:
+        case .completed, .reviewed, .reviewedByCustomer, .reviewedByProvider, .canceled, .declined:
             return true
         default:
             return false

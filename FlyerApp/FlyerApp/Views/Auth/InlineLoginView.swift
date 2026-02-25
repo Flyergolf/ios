@@ -122,6 +122,11 @@ struct InlineLoginView: View {
                 break
             }
         }
+        .sheet(isPresented: $authVM.needsPasswordSetup) {
+            SetPasswordView()
+                .environmentObject(authVM)
+                .environmentObject(themeManager)
+        }
     }
 
     private var canSubmit: Bool {

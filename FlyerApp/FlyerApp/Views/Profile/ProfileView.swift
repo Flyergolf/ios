@@ -138,7 +138,7 @@ struct ProfileView: View {
         [
             ProfileMenuItem(icon: "location", title: "Shipping address", destination: .shippingAddress),
             ProfileMenuItem(icon: "doc.plaintext", title: "Billing address", destination: .billingAddress),
-            ProfileMenuItem(icon: "creditcard", title: "Payment details", destination: .placeholder("Payment Details")),
+            ProfileMenuItem(icon: "creditcard", title: "Payment details", destination: .paymentDetails),
             ProfileMenuItem(icon: "bell", title: "Notification preferences", destination: .placeholder("Notifications")),
             ProfileMenuItem(icon: "shippingbox", title: "Shipping preference", destination: .placeholder("Shipping Preference")),
             ProfileMenuItem(icon: "nosign", title: "Blocked users", destination: .placeholder("Blocked Users")),
@@ -294,6 +294,8 @@ struct ProfileView: View {
             AddressFormView(type: .shipping)
         case .billingAddress:
             AddressFormView(type: .billing)
+        case .paymentDetails:
+            PaymentDetailsView()
         case .placeholder(let title):
             PlaceholderSettingsView(title: title)
         }
@@ -312,7 +314,7 @@ struct ProfileView: View {
 
 enum ProfileDestination {
     case myListings, soldListings, orders, favourites
-    case shippingAddress, billingAddress
+    case shippingAddress, billingAddress, paymentDetails
     case placeholder(String)
 }
 

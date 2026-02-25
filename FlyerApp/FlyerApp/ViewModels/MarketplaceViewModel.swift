@@ -58,6 +58,7 @@ class MarketplaceViewModel: ObservableObject {
     @Published var themePrimaryColor: String?
     @Published var themeSecondaryColor: String?
     @Published var homepageSections: [HomepageSectionConfig] = []
+    @Published var stripePublishableKey: String?
 
     func loadOptions() async {
         do {
@@ -102,6 +103,11 @@ class MarketplaceViewModel: ObservableObject {
             // Extract homepage config sections
             if let homepageOption = optionsMap["homepage_config"] {
                 self.homepageSections = HomepageSectionConfig.parseSections(from: homepageOption.value)
+            }
+
+            // Fetch client config (Stripe publishable key)
+            if let configResponse = try? await MarketplaceService.shared.getClientConfig() {
+                self.stripePublishableKey = configResponse.config.stripePublishableKey
             }
 
         } catch {

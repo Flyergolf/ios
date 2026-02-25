@@ -1,5 +1,9 @@
 import Foundation
 
+extension Notification.Name {
+    static let sessionExpired = Notification.Name("sessionExpired")
+}
+
 enum HTTPMethod: String {
     case GET, POST, PUT, DELETE, PATCH
 }
@@ -7,6 +11,7 @@ enum HTTPMethod: String {
 enum APIError: LocalizedError {
     case invalidURL
     case unauthorized
+    case passwordNotSet(email: String)
     case serverError(Int, String?)
     case decodingError(Error)
     case networkError(Error)
@@ -16,6 +21,7 @@ enum APIError: LocalizedError {
         switch self {
         case .invalidURL: return "Invalid URL"
         case .unauthorized: return "Unauthorized"
+        case .passwordNotSet: return "Password not set"
         case .serverError(let code, let msg): return msg ?? "Server error (\(code))"
         case .decodingError(let err): return "Decoding error: \(err.localizedDescription)"
         case .networkError(let err): return err.localizedDescription
@@ -33,7 +39,10 @@ final class APIClient: @unchecked Sendable {
     private let lock = NSLock()
     private var _authToken: String?
     private var _refreshToken: String?
-    private var isRefreshing = false
+    private var refreshTask: Task<Bool, Never>?
+
+    /// Buffer in seconds — refresh token this many seconds before it expires
+    private let refreshBuffer: TimeInterval = 60
 
     var authToken: String? {
         lock.lock()
@@ -76,6 +85,39 @@ final class APIClient: @unchecked Sendable {
         KeychainService.clearAll()
     }
 
+    // MARK: - JWT Expiry Check
+
+    /// Decode the JWT payload to extract the `exp` claim. Returns nil if token is malformed.
+    private func tokenExpirationDate(_ token: String) -> Date? {
+        let parts = token.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+
+        var base64 = String(parts[1])
+        // Pad to multiple of 4 for base64 decoding
+        while base64.count % 4 != 0 { base64.append("=") }
+        // Replace URL-safe characters
+        base64 = base64.replacingOccurrences(of: "-", with: "+")
+                        .replacingOccurrences(of: "_", with: "/")
+
+        guard let data = Data(base64Encoded: base64),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let exp = json["exp"] as? TimeInterval else { return nil }
+
+        return Date(timeIntervalSince1970: exp)
+    }
+
+    /// Returns true if the access token is expired or will expire within the refresh buffer.
+    private var isTokenExpiredOrExpiring: Bool {
+        lock.lock()
+        let token = _authToken
+        lock.unlock()
+
+        guard let token = token,
+              let expiry = tokenExpirationDate(token) else { return false }
+
+        return Date().addingTimeInterval(refreshBuffer) >= expiry
+    }
+
     // MARK: - Core Request
 
     func request<T: Decodable>(
@@ -86,6 +128,12 @@ final class APIClient: @unchecked Sendable {
         includeMarketplaceId: Bool = true,
         isRetry: Bool = false
     ) async throws -> T {
+        // Proactively refresh token before it expires (skip for auth endpoints)
+        let isAuthPath = path.contains("auth/refresh") || path.contains("auth/login") || path.contains("auth/set-password")
+        if !isRetry && !isAuthPath && isTokenExpiredOrExpiring {
+            _ = await refreshAccessToken()
+        }
+
         var urlString = baseURL.hasSuffix("/") ? baseURL + path : baseURL + "/" + path
 
         // Build query parameters
@@ -148,7 +196,20 @@ final class APIClient: @unchecked Sendable {
             if refreshed {
                 return try await self.request(method, path: path, body: body, queryParams: queryParams, includeMarketplaceId: includeMarketplaceId, isRetry: true)
             }
+            // Refresh failed — session is dead, force logout
+            clearTokens()
+            NotificationCenter.default.post(name: .sessionExpired, object: nil)
             throw APIError.unauthorized
+        }
+
+        // Handle 409 - password not set
+        if httpResponse.statusCode == 409 {
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let errorCode = json["error"] as? String,
+               errorCode == "password_not_set",
+               let email = json["email"] as? String {
+                throw APIError.passwordNotSet(email: email)
+            }
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
@@ -184,34 +245,44 @@ final class APIClient: @unchecked Sendable {
 
     // MARK: - Token Refresh
 
+    /// Refreshes the access token. Multiple concurrent callers share the same refresh request.
     private func refreshAccessToken() async -> Bool {
         lock.lock()
-        guard !isRefreshing else {
+        if let existingTask = refreshTask {
+            // Another refresh is already in progress — wait for it
+            lock.unlock()
+            return await existingTask.value
+        }
+
+        let currentRefresh = _refreshToken
+        guard let refreshToken = currentRefresh else {
             lock.unlock()
             return false
         }
-        let currentRefresh = _refreshToken
-        isRefreshing = true
-        lock.unlock()
 
-        defer {
-            lock.lock()
-            isRefreshing = false
-            lock.unlock()
-        }
-
-        guard let refreshToken = currentRefresh else { return false }
-
-        do {
-            let body = RefreshRequest(refreshToken: refreshToken)
-            let response: RefreshResponse = try await request(.POST, path: "auth/refresh", body: body, includeMarketplaceId: true, isRetry: true)
-            if let newAccess = response.accessToken {
-                setTokens(access: newAccess, refresh: response.refresh ?? refreshToken)
-                return true
+        let task = Task<Bool, Never> { [weak self] in
+            guard let self = self else { return false }
+            defer {
+                self.lock.lock()
+                self.refreshTask = nil
+                self.lock.unlock()
             }
-        } catch {
-            // Refresh failed
+
+            do {
+                let body = RefreshRequest(refreshToken: refreshToken)
+                let response: RefreshResponse = try await self.request(.POST, path: "auth/refresh", body: body, includeMarketplaceId: true, isRetry: true)
+                if let newAccess = response.accessToken {
+                    self.setTokens(access: newAccess, refresh: response.refresh ?? refreshToken)
+                    return true
+                }
+            } catch {
+                // Refresh failed
+            }
+            return false
         }
-        return false
+
+        refreshTask = task
+        lock.unlock()
+        return await task.value
     }
 }

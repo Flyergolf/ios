@@ -86,6 +86,16 @@ class TransactionsViewModel: ObservableObject {
             return Color(hex: "#FF3B30")
         case .initial, .inquiry:
             return Color(hex: "#666666")
+        case .customerMadeOffer, .providerMadeOffer:
+            return Color(hex: "#FF9500")
+        case .paymentExpired:
+            return Color(hex: "#FF3B30")
+        case .shippingAdded:
+            return Color(hex: "#007AFF")
+        case .received:
+            return Color(hex: "#34C759")
+        case .reviewedByCustomer, .reviewedByProvider:
+            return Color(hex: "#34C759")
         }
     }
 
